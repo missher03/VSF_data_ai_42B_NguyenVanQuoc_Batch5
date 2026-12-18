@@ -97,9 +97,24 @@ Chỉ tuning khi baseline, split, nhãn và pipeline đã đúng. Nếu lỗi ch
 
 **Tối ưu thời gian và chi phí:** Đo thời gian theo từng công đoạn trước khi sửa: đọc dữ liệu, join, tạo feature, huấn luyện, dự đoán. Dùng định dạng cột như Parquet, lọc cột và thời gian sớm, partition theo khóa truy vấn phù hợp, cache chỉ bảng được dùng lại, tránh tính lặp. Lấy mẫu có kiểm soát để thử ý tưởng và bỏ phương án yếu, rồi huấn luyện đầy đủ cho phương án đã chọn. Với tập lớn, dùng batch/mini-batch, parallelism phù hợp, early stopping và giới hạn không gian tìm kiếm; không tăng số worker nếu chi phí trao đổi dữ liệu lớn hơn lợi ích. Khi phục vụ, cân nhắc precompute gợi ý, batch inference, model nhỏ hơn hoặc quantization nếu độ trễ/chi phí là nút thắt; phải kiểm tra chất lượng sau tối ưu. Mục tiêu là **chất lượng đủ tốt trong ràng buộc thời gian, bộ nhớ và tiền**, không chỉ điểm offline cao nhất.
 
-**Kiểm định tác động:** Một mô hình mới tốt hơn 0,5% trên validation chưa chắc đáng triển khai. Cần khoảng tin cậy, mức cải thiện theo phân khúc, latency, chi phí vận hành và A/B test khi có thể. Đặt guardrail để một nhóm quan trọng không giảm mạnh dù điểm trung bình tăng.
+**Kiểm định tác động:** Một mô hình mới tốt hơn 0,5% trên validation chưa chắc đáng triển khai. Cần khoảng tin cậy, mức cải thiện theo phân khúc, latency, chi phí vận hành và A/B test khi có thể. Đặt guardrail để một nhóm quan trọng không giảm mạnh dù điểm trung bình tăng. Mục 5 nêu cách kiểm tra riêng khả năng chạy tốt trên dữ liệu mới.
 
-## 5. Khung áp dụng ngắn cho từng đơn vị
+## 5. Model có còn tốt trên dữ liệu mới không?
+
+Đánh giá phải bao trùm **toàn bộ pipeline**: quy tắc lấy dữ liệu, làm sạch, tạo feature, model, ngưỡng và bước ra quyết định. Một thuật toán tốt trên dữ liệu cũ vẫn có thể thất bại nếu nguồn dữ liệu đổi định dạng, nhãn đổi nghĩa, sản phẩm mới xuất hiện hoặc feature online tới muộn. Không dùng một điểm test duy nhất làm bằng chứng cho mọi điều kiện tương lai.
+
+**Trước triển khai — kiểm tra khả năng tổng quát:**
+
+1. Giữ một tập **out-of-time** gần thời điểm triển khai, chưa được dùng để chọn feature, model hay ngưỡng. Với dữ liệu thời gian, chạy nhiều vòng *rolling-origin backtest*: ở mỗi vòng chỉ fit pipeline trên quá khứ và dự đoán giai đoạn tiếp theo. Chừa `gap` nếu feature/nhãn có độ trễ hoặc cửa sổ quan sát giao nhau. Báo trung bình **và vòng tệ nhất**, không chỉ vòng tốt nhất. [TimeSeriesSplit của scikit-learn](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html).
+2. Kiểm tra **out-of-group** theo mục tiêu thật: cơ sở Vinpearl mới, dòng xe/lô sản xuất VinFast mới, khu vực Green SM mới hoặc nhóm khách chưa gặp. Chia theo thực thể khi cần đo khả năng tổng quát sang thực thể mới; kiểm tra riêng sản phẩm/khách hàng mới với bài toán gợi ý.
+3. So model với baseline trên **cùng các lát dữ liệu**. Báo metric chính, khoảng tin cậy, calibration, latency và chi phí; phân tích theo mùa, vùng, nhóm khách, tỷ lệ nhãn và điều kiện hiếm. Một điểm trung bình tăng nhưng vòng gần nhất hoặc nhóm quan trọng giảm mạnh là tín hiệu chưa nên triển khai.
+4. Kiểm tra tính nhất quán **train–serving**: cùng một sự kiện đầu vào phải tạo feature và dự đoán tương ứng ở offline và online. So schema, missingness, đơn vị đo, thời điểm feature có mặt và phân bố đầu vào. Phân bố khác đi là tín hiệu điều tra, không tự nó chứng minh chất lượng dự đoán đã giảm. [Google Rules of ML](https://developers.google.com/machine-learning/guides/rules-of-ml/).
+
+**PBO khi đã thử rất nhiều phương án:** Probability of Backtest Overfitting (PBO) được đề xuất trong nghiên cứu về chiến lược tài chính. Ý tưởng của CSCV là chia dữ liệu lịch sử thành các khối, chọn phương án thắng trên phần *in-sample*, rồi đo tần suất phương án ấy xếp dưới mức trung vị trên phần *out-of-sample*. Tần suất cao cho thấy quá trình chọn phương án dễ bị overfit do thử nhiều cấu hình. Có thể dùng như **chẩn đoán bổ sung** nếu đã thử nhiều mô hình/chính sách trên cùng lịch sử và có log đầy đủ các thử nghiệm. PBO không phải “xác suất model chắc chắn hỏng sau triển khai”; việc ghép các khối thời gian cũng có thể không phản ánh thứ tự triển khai hoặc mùa vụ. Do đó vẫn cần out-of-time holdout và rolling backtest. [Bailey và cộng sự, *The Probability of Backtest Overfitting*](https://www.davidhbailey.com/dhbpapers/backtest-prob.pdf#page=13).
+
+**Sau triển khai — xác nhận bằng dữ liệu thật:** Chạy shadow mode hoặc champion–challenger trước khi chuyển quyết định sang model mới. Khi nhãn thực đến, tính lại metric theo tuần/tháng và từng phân khúc; theo dõi calibration, số cảnh báo, độ trễ và kết quả kinh doanh. Đặt trước ngưỡng điều tra/rollback, ví dụ metric giảm liên tục qua nhiều cửa sổ hoặc tỷ lệ lỗi ở nhóm rủi ro vượt mức được chấp nhận; mức cụ thể phải do nghiệp vụ quyết định. Khi chất lượng giảm, phân biệt lỗi pipeline, drift dữ liệu, nhãn thay đổi và thay đổi hành vi trước khi retrain. Với thay đổi tác động đến người dùng, A/B test là bước đánh giá tác động cuối cùng nếu có thể thực hiện an toàn. [Google, hướng dẫn giám sát model](https://developers.google.com/machine-learning/managing-ml-projects/production).
+
+## 6. Khung áp dụng ngắn cho từng đơn vị
 
 | Đơn vị | Bài toán khởi đầu để thảo luận | Dữ liệu cần xác nhận | Cách đo giá trị |
 |---|---|---|---|
@@ -112,15 +127,16 @@ Chỉ tuning khi baseline, split, nhãn và pipeline đã đúng. Nếu lỗi ch
 
 Các ví dụ trên cần được kiểm tra với người phụ trách nghiệp vụ và dữ liệu thực tế trước khi lập dự án. Một bài toán đầu tiên tốt nên có quyết định rõ, nhãn đủ tin cậy, baseline đo được và phạm vi thử nghiệm nhỏ.
 
-## 6. Checklist chốt trước khi đưa một model vào dùng
+## 7. Checklist chốt trước khi đưa một model vào dùng
 
 1. Quyết định, đối tượng, thời điểm dự đoán và chi phí sai đã được định nghĩa chưa?
 2. Nguồn dữ liệu, quyền sử dụng, độ trễ và chất lượng nhãn đã được xác nhận chưa?
 3. Split có đúng theo thời gian/nhóm không? Mọi bước học tiền xử lý có fit chỉ trên train/fold không?
 4. EDA, kiểm tra mất cân bằng và phân tích lỗi đã bao phủ các nhóm quan trọng chưa?
-5. Model có vượt baseline theo metric nghiệp vụ, với khoảng tin cậy và chi phí chấp nhận được không?
-6. Latency, bộ nhớ, phương án fallback, giám sát drift và người xử lý cảnh báo đã rõ chưa?
-7. Tác động thực tế đã được kiểm định bằng thử nghiệm phù hợp, với guardrail cho nhóm rủi ro chưa?
+5. Rolling backtest, out-of-time và out-of-group có cho thấy chất lượng ổn định trên dữ liệu mới không?
+6. Model có vượt baseline theo metric nghiệp vụ, với khoảng tin cậy và chi phí chấp nhận được không?
+7. Latency, bộ nhớ, phương án fallback, giám sát drift và người xử lý cảnh báo đã rõ chưa?
+8. Tác động thực tế đã được kiểm định bằng thử nghiệm phù hợp, với guardrail cho nhóm rủi ro chưa?
 
 ## Nguồn tham khảo về lĩnh vực kinh doanh
 

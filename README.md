@@ -37,6 +37,20 @@ Phát lại ngày 15/01/2025 với giờ đến giả lập và so các mức wa
 python -X utf8 -u -m src.day2_taxi.late_data --run-dir data/day2_tlc/runs/late_data-local --figures-dir docs/day2_figures
 ```
 
+### Ghi luồng vào Delta Lake
+
+Nối tiếp bài watermark: cập nhật bảng bằng `MERGE`, khôi phục sau khi sập, đọc phiên bản cũ và gộp tệp nhỏ. Xem [báo cáo Day 2, mục 3.5](docs/day2_report.md) và [notebook](notebooks/day2_delta_lake.ipynb). Delta 3.3.2 dành cho Spark 3.5. Cài gói Python và tải hai tệp jar một lần.
+
+```powershell
+python -m pip install "delta-spark==3.3.2"
+$jars = 'data/day2_tlc/jars'
+New-Item -ItemType Directory -Path $jars -Force | Out-Null
+$maven = 'https://repo1.maven.org/maven2/io/delta'
+Invoke-WebRequest "$maven/delta-spark_2.12/3.3.2/delta-spark_2.12-3.3.2.jar" -OutFile "$jars/delta-spark_2.12-3.3.2.jar"
+Invoke-WebRequest "$maven/delta-storage/3.3.2/delta-storage-3.3.2.jar" -OutFile "$jars/delta-storage-3.3.2.jar"
+python -X utf8 -u -m src.day2_taxi.delta_sink --run-dir data/day2_tlc/runs/delta-local
+```
+
 ## Day 2 — Green SM Express với LaDe-D Jilin
 
 Bài chính dùng phân tập `delivery_jl` của [Cainiao LaDe-D](https://huggingface.co/datasets/Cainiao-AI/LaDe-D) để theo dõi đơn đang giao. Xem [báo cáo Day 2](docs/day2_report.md) và [notebook EDA](notebooks/day2_lade_eda.ipynb).

@@ -25,6 +25,10 @@ day2 = [
     "matplotlib>=3.8,<4",
     "ipykernel>=6,<8",
 ]
+delta = [
+    "pyspark==3.5.10",
+    "delta-spark==3.3.2",
+]
 eda = [
     "jupyterlab>=4",
     "matplotlib>=3.8",

@@ -79,6 +79,22 @@ Một ngày taxi (124.963 lượt) được phát lại với **giờ đến gi�
 - **Watermark không cắt chính xác theo số phút.** Có 11.172 lượt trễ hơn 10 phút nhưng chỉ 1.689 lượt bị loại, vì watermark chỉ tiến lên giữa các micro-batch. Số bị loại khớp hoàn toàn với số tự tính theo quy tắc này.
 - **Chế độ `append`** chỉ xuất mỗi ô một lần sau khi chốt. Với watermark 1 giờ, kết quả có sau khi cửa sổ kết thúc trung vị 105 phút, và 4.331 lượt ở cuối luồng chưa được xuất vì không còn dữ liệu mới đẩy watermark lên. Chế độ `update` có kết quả sớm hơn nhưng số còn thay đổi.
 
+### 3.5. Ghi luồng vào Delta Lake
+
+Luồng watermark 3 giờ ở trên được ghi vào một bảng Delta 3.3.2. Chương trình bị cố ý làm sập **sau khi ghi nhưng trước khi lưu checkpoint**, nên Spark phải chạy lại batch đó.
+
+| Cách ghi | Sau khi chạy lại | Dòng trùng |
+|---|---|---:|
+| `MERGE` theo khóa khu vực × 15 phút | Đủ 124.948 lượt, đúng như dự tính | 0 |
+| Append thường | 2.210 dòng cho 2.005 chuyến | **205** |
+| Append có `txnAppId` và `txnVersion` | 2.005 dòng cho 2.005 chuyến | 0 |
+
+- **Checkpoint chưa đủ để tránh ghi trùng.** Nơi ghi cũng phải chịu được việc ghi lại, bằng khóa hoặc mã giao dịch.
+- **Toàn vẹn dữ liệu.** Một lần ghi có dòng vi phạm ràng buộc bị từ chối hoàn toàn. Thao tác xóa nhầm 95 dòng được khôi phục đủ bằng `RESTORE`.
+- **Phiên bản cũ tốn dung lượng.** Bảng chỉ dùng 1 tệp nhưng trên đĩa còn 62 tệp để đọc lại các phiên bản trước. Cần lịch chạy `VACUUM` và `OPTIMIZE`.
+
+Với quy mô của bài này, Parquet vẫn đủ dùng. Delta cần thiết khi bảng được cập nhật liên tục, phải sửa từng dòng hoặc có nhiều job cùng ghi.
+
 ## 4. Nhu cầu đón taxi
 
 - **Tập trung cao.** 10 khu vực đứng đầu chiếm **37,6%** lượt đón, riêng Manhattan chiếm **89,1%**. Midtown Center dẫn đầu với 169.977 lượt.
@@ -203,6 +219,6 @@ Với ưu tiên 1, mức cần vượt là cách đoán *cùng giờ tuần trư
 
 - **Dữ liệu:** [NYC TLC Trip Records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) · [từ điển dữ liệu](https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_yellow.pdf) · [Cainiao LaDe-D](https://huggingface.co/datasets/Cainiao-AI/LaDe-D) · [dữ liệu mẫu](../sample_data/README.md)
 - **Spark 3.5:** [Structured Streaming](https://spark.apache.org/docs/3.5.8/structured-streaming-programming-guide.html) · [applyInPandasWithState](https://spark.apache.org/docs/3.5.10/api/python/reference/pyspark.sql/api/pyspark.sql.GroupedData.applyInPandasWithState.html)
-- **Notebook Taxi:** [EDA](../notebooks/day2_taxi_eda.ipynb) · [tối ưu](../notebooks/day2_spark_tuning.ipynb) · [phân tầng](../notebooks/day2_taxi_layers.ipynb) · [watermark](../notebooks/day2_watermark.ipynb)
+- **Notebook Taxi:** [EDA](../notebooks/day2_taxi_eda.ipynb) · [tối ưu](../notebooks/day2_spark_tuning.ipynb) · [phân tầng](../notebooks/day2_taxi_layers.ipynb) · [watermark](../notebooks/day2_watermark.ipynb) · [Delta Lake](../notebooks/day2_delta_lake.ipynb)
 - **Notebook LaDe-D:** [EDA](../notebooks/day2_lade_eda.ipynb) · [hành trình](../notebooks/day2_lade_routes.ipynb)
 - **Cách chạy lại:** [README](../README.md)

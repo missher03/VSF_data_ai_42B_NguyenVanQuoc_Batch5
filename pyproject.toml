@@ -11,6 +11,20 @@ requires-python = ">=3.10"
 dependencies = []
 
 [project.optional-dependencies]
+lade = [
+    "pyspark==3.5.10",
+    "pandas>=2.2,<3",
+    "pyarrow>=12,<22",
+    "protobuf>=4.25,<7",
+    "setuptools>=68",
+    "matplotlib>=3.8,<4",
+    "ipykernel>=6,<8",
+]
+day2 = [
+    "pyspark==3.5.10",
+    "matplotlib>=3.8,<4",
+    "ipykernel>=6,<8",
+]
 eda = [
     "jupyterlab>=4",
     "matplotlib>=3.8",

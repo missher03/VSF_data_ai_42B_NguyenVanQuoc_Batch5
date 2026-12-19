@@ -29,6 +29,14 @@ python -X utf8 -u -m src.day2_taxi.layers --run-dir data/day2_tlc/runs/layers-lo
 
 Mỗi lần chạy cần `--run-dir` mới. Các notebook đọc `tuning-local-2`, `routes` và `layers`, nên đổi biến `run` nếu dùng tên khác. Bài tối ưu tạm ghi khoảng 400 MB CSV rồi tự xóa, và ghi đè hai biểu đồ `tuning_*.png` bằng số đo của máy đang chạy.
 
+### Dữ liệu đến trễ và watermark
+
+Phát lại ngày 15/01/2025 với giờ đến giả lập và so các mức watermark. Xem [báo cáo Day 2, mục 3.4](docs/day2_report.md) và [notebook](notebooks/day2_watermark.ipynb).
+
+```powershell
+python -X utf8 -u -m src.day2_taxi.late_data --run-dir data/day2_tlc/runs/late_data-local --figures-dir docs/day2_figures
+```
+
 ## Day 2 — Green SM Express với LaDe-D Jilin
 
 Bài chính dùng phân tập `delivery_jl` của [Cainiao LaDe-D](https://huggingface.co/datasets/Cainiao-AI/LaDe-D) để theo dõi đơn đang giao. Xem [báo cáo Day 2](docs/day2_report.md) và [notebook EDA](notebooks/day2_lade_eda.ipynb).

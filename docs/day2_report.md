@@ -62,6 +62,23 @@ Streaming được mô phỏng bằng cách phát lại tệp có sẵn. Với L
 
 Phép thử cuối chèn 2 sự kiện trùng và 1 sự kiện đến sai thứ tự, dừng sau batch đầu rồi chạy tiếp bằng một tiến trình mới. Kết quả vẫn khớp với batch.
 
+### 3.4. Dữ liệu đến trễ và watermark
+
+Một ngày taxi (124.963 lượt) được phát lại với **giờ đến giả lập**: 85% đến trong 2 phút, 10% trong 15 phút, 4% trong 1 giờ và 1% trễ 1–4 giờ. Mỗi micro-batch ứng với 30 phút giờ đến. Watermark là giờ xảy ra lớn nhất đã thấy trừ đi khoảng cho phép trễ. Cửa sổ kết thúc trước mốc này được chốt và xóa khỏi trạng thái.
+
+| Watermark | Lượt bị loại | Tỷ lệ | Ô sai so với batch | Số ô phải giữ, cao nhất |
+|---|---:|---:|---:|---:|
+| Không đặt | 0 | 0,00% | 0 | 7.805, tăng liên tục |
+| 10 phút | 1.689 | 1,35% | 1.220 | 407 |
+| **1 giờ** | 851 | 0,68% | 708 | 924 |
+| 3 giờ | 15 | 0,01% | 15 | 1.798 |
+
+![Đánh đổi giữa mất dữ liệu và trạng thái](day2_figures/watermark_tradeoff.png)
+
+- **Đánh đổi.** Watermark dài mất ít dữ liệu hơn nhưng giữ nhiều trạng thái hơn. Với phân bố trễ này, 3 giờ gần như không mất dữ liệu mà vẫn giữ ít hơn khoảng 4 lần so với không đặt.
+- **Watermark không cắt chính xác theo số phút.** Có 11.172 lượt trễ hơn 10 phút nhưng chỉ 1.689 lượt bị loại, vì watermark chỉ tiến lên giữa các micro-batch. Số bị loại khớp hoàn toàn với số tự tính theo quy tắc này.
+- **Chế độ `append`** chỉ xuất mỗi ô một lần sau khi chốt. Với watermark 1 giờ, kết quả có sau khi cửa sổ kết thúc trung vị 105 phút, và 4.331 lượt ở cuối luồng chưa được xuất vì không còn dữ liệu mới đẩy watermark lên. Chế độ `update` có kết quả sớm hơn nhưng số còn thay đổi.
+
 ## 4. Nhu cầu đón taxi
 
 - **Tập trung cao.** 10 khu vực đứng đầu chiếm **37,6%** lượt đón, riêng Manhattan chiếm **89,1%**. Midtown Center dẫn đầu với 169.977 lượt.
@@ -180,12 +197,12 @@ Với ưu tiên 1, mức cần vượt là cách đoán *cùng giờ tuần trư
 
 - **Về kỹ thuật.** Đã xây được luồng batch và streaming đối chiếu được với nhau, đọc execution plan để tối ưu, và phân tầng dữ liệu có kiểm tra.
 - **Về nghiệp vụ.** Cách định nghĩa chỉ số ảnh hưởng lớn đến kết luận, rõ nhất ở thời gian giao hàng và doanh thu.
-- **Còn thiếu.** Streaming mới chạy trên dữ liệu phát lại, chưa có watermark và chính sách xóa trạng thái. Toàn bộ phép đo chạy trên một máy, chưa thử trên cụm.
+- **Còn thiếu.** Streaming mới chạy trên dữ liệu phát lại, độ trễ là giả lập. Bài LaDe-D chưa có chính sách xóa trạng thái. Toàn bộ phép đo chạy trên một máy, chưa thử trên cụm.
 
 ## Tài liệu và mã nguồn
 
 - **Dữ liệu:** [NYC TLC Trip Records](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) · [từ điển dữ liệu](https://www.nyc.gov/assets/tlc/downloads/pdf/data_dictionary_trip_records_yellow.pdf) · [Cainiao LaDe-D](https://huggingface.co/datasets/Cainiao-AI/LaDe-D) · [dữ liệu mẫu](../sample_data/README.md)
 - **Spark 3.5:** [Structured Streaming](https://spark.apache.org/docs/3.5.8/structured-streaming-programming-guide.html) · [applyInPandasWithState](https://spark.apache.org/docs/3.5.10/api/python/reference/pyspark.sql/api/pyspark.sql.GroupedData.applyInPandasWithState.html)
-- **Notebook Taxi:** [EDA](../notebooks/day2_taxi_eda.ipynb) · [tối ưu](../notebooks/day2_spark_tuning.ipynb) · [phân tầng](../notebooks/day2_taxi_layers.ipynb)
+- **Notebook Taxi:** [EDA](../notebooks/day2_taxi_eda.ipynb) · [tối ưu](../notebooks/day2_spark_tuning.ipynb) · [phân tầng](../notebooks/day2_taxi_layers.ipynb) · [watermark](../notebooks/day2_watermark.ipynb)
 - **Notebook LaDe-D:** [EDA](../notebooks/day2_lade_eda.ipynb) · [hành trình](../notebooks/day2_lade_routes.ipynb)
 - **Cách chạy lại:** [README](../README.md)
